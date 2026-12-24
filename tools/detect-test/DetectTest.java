@@ -223,6 +223,14 @@ public class DetectTest {
         emptyFile("cmvs_game/CMVS.exe");
         check("E36 cmvs-exe", "cmvs_game", "CMVS");
 
+        // 20) 深层命中必须返回实际游戏根，启动器不能继续把外层包装目录传给原生引擎。
+        file("deep_krkr/inner/data.xp3", cat(XP3, "\\npadding", 64));
+        EngineDetector.DeepDetection deep = EngineDetector.detectDeepResult(root.resolve("deep_krkr").toFile());
+        check("E37 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
+        check("E38 deep-detection-hit-root",
+                deep.gameRoot != null && deep.gameRoot.getAbsolutePath().equals(
+                        root.resolve("deep_krkr/inner").toFile().getAbsolutePath()));
+
         System.out.println("\n==== " + pass + " passed, " + fail + " failed ====");
         if (fail > 0) System.exit(1);
     }
