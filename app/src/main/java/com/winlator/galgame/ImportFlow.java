@@ -431,6 +431,7 @@ public final class ImportFlow {
      * 从而把「读不到」当成「拷贝完成」。
      */
     static long[] countTree(File dir) {
+        if (dir == null || com.winlator.core.FileUtils.isSymlink(dir)) return new long[] {-1, -1};
         File[] files = dir.listFiles();
         if (files == null) return new long[] {-1, -1};
         long count = 0;
@@ -479,6 +480,9 @@ public final class ImportFlow {
 
     private static void copyDirectory(File src, File dst, long total, long[] state,
                                       ProgressListener progress) throws IOException {
+        if (com.winlator.core.FileUtils.isSymlink(src)) {
+            throw new IOException("游戏目录本身是符号链接，拒绝复制: " + src);
+        }
         if (!dst.exists() && !dst.mkdirs()) throw new IOException("无法创建 " + dst);
         File[] files = src.listFiles();
         // TD-19：之前这里 `return`，把「读不到目录」当成「空目录=拷贝成功」。
