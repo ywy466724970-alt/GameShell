@@ -397,6 +397,7 @@ public final class ImportFlow {
             case SYSTEMNNN: return "systemnnn";
             case BGI:       return "bgi";
             case CMVS:      return "cmvs";
+            case AI6WIN:    return "ai6win";
             case UNITY:     return "unity";
             case KIRIKIRI:  return "kirikiri";
             default:        return "unknown";
