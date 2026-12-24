@@ -97,7 +97,7 @@ public final class EngineDetector {
         if (fs == null) return false;
         for (File f : fs) {
             if (!f.isFile()) continue;
-            String n = f.getName().toLowerCase();
+            String n = f.getName().toLowerCase(Locale.ROOT);
             if (n.endsWith(".rpy") || n.endsWith(".rpym") || n.endsWith(".rpyc")
                     || n.endsWith(".rpa") || n.endsWith(".rpyb")) {
                 return true;
@@ -115,7 +115,7 @@ public final class EngineDetector {
      */
     public static boolean isRuntimeDirName(String name) {
         if (name == null || name.isEmpty()) return false;
-        String n = name.toLowerCase();
+        String n = name.toLowerCase(Locale.ROOT);
         return n.equals(".preference") || n.equals("files") || n.equals("savedata")
                 || n.equals("savedata ") || n.equals(".trash");
     }
@@ -146,7 +146,7 @@ public final class EngineDetector {
         File[] fs = dir.listFiles();
         if (fs == null) return false;
         for (File f : fs) {
-            String n = f.getName().toLowerCase();
+            String n = f.getName().toLowerCase(Locale.ROOT);
             if (n.endsWith(".exe") || n.endsWith(".xp3") || n.endsWith(".ypf") || n.endsWith(".rpa")
                     || n.endsWith("_data") || n.endsWith(".wolf") || n.endsWith(".rgssad")
                     || n.endsWith(".cso") || n.endsWith(".pbp") || n.endsWith(".nsa")
@@ -177,7 +177,7 @@ public final class EngineDetector {
 
         // 1) 字节级优先：KiriKiri(.xp3) / Ren'Py(.rpa)
         for (File f : files) {
-            String name = f.getName().toLowerCase();
+            String name = f.getName().toLowerCase(Locale.ROOT);
             if (name.endsWith(".xp3") && startsWith(f, XP3_MAGIC)) return Engine.KIRIKIRI;
             if (name.endsWith(".rpa") && (startsWith(f, RPA_MAGIC) || startsWith(f, ARC_MAGIC))) {
                 return Engine.RENPY;
@@ -192,7 +192,7 @@ public final class EngineDetector {
         // 2) 文件名/特征文件：TyranoScript / ONScripter
         for (File f : files) {
             String name = f.getName();
-            String lowerName = name.toLowerCase();
+            String lowerName = name.toLowerCase(Locale.ROOT);
             // 闭源 Windows 引擎指纹：仅用于 A 路由预设选择与展示名，不改变运行方式
             if (lowerName.equals("unityplayer.dll") || lowerName.equals("vk_swiftshader.dll")) return Engine.UNITY;
             if (lowerName.endsWith(".ypf")) return Engine.YURIS;
@@ -215,8 +215,8 @@ public final class EngineDetector {
                 return Engine.RPGMAKER2K;
             }
             // RPG Maker XP/VX/VX Ace/MV/MZ（JoiPlay 插件）
-            if (name.toLowerCase().endsWith(".rgssad") || name.toLowerCase().endsWith(".rgss2a")
-                    || name.toLowerCase().endsWith(".rgss3a") || name.toLowerCase().endsWith(".rvdata2")) {
+            if (name.toLowerCase(Locale.ROOT).endsWith(".rgssad") || name.toLowerCase(Locale.ROOT).endsWith(".rgss2a")
+                    || name.toLowerCase(Locale.ROOT).endsWith(".rgss3a") || name.toLowerCase(Locale.ROOT).endsWith(".rvdata2")) {
                 return Engine.RPGMAKERRGSS;
             }
             if (f.isDirectory() && "www".equalsIgnoreCase(name) && f.listFiles() != null
@@ -224,16 +224,16 @@ public final class EngineDetector {
                 return Engine.RPGMAKERMV;
             }
             // Wolf RPG Editor（JoiPlay 插件）
-            if (name.toLowerCase().endsWith(".wolf")) return Engine.WOLFRPG;
+            if (name.toLowerCase(Locale.ROOT).endsWith(".wolf")) return Engine.WOLFRPG;
             // PSP 镜像解包目录 / 压缩镜像 → PPSSPP
             if (f.isDirectory() && "psp_game".equalsIgnoreCase(name)) return Engine.PSP;
-            if (name.toLowerCase().endsWith(".cso") || name.toLowerCase().endsWith(".pbp")) {
+            if (name.toLowerCase(Locale.ROOT).endsWith(".cso") || name.toLowerCase(Locale.ROOT).endsWith(".pbp")) {
                 return Engine.PSP;
             }
         }
         // Unity 备用布局：<Game>_Data/globalgamemanagers
         for (File f : files) {
-            if (f.isDirectory() && f.getName().toLowerCase().endsWith("_data")
+            if (f.isDirectory() && f.getName().toLowerCase(Locale.ROOT).endsWith("_data")
                     && new File(f, "globalgamemanagers").isFile()) return Engine.UNITY;
         }
 
@@ -241,12 +241,12 @@ public final class EngineDetector {
             // 2b) 浅层下钻（仅一层）：真实发布包常把 exe/资源收在单层子目录，
             // 导入时不做深扫会一律判 UNKNOWN，导致预设与展示名失准。
             for (File d : files) {
-                if (!d.isDirectory() || isRuntimeDirName(d.getName())) continue;
+                if (!d.isDirectory() || java.nio.file.Files.isSymbolicLink(d.toPath()) || isRuntimeDirName(d.getName())) continue;
                 File[] sub = d.listFiles();
                 if (sub == null) continue;
                 for (File f : sub) {
                     if (!f.isFile()) continue;
-                    String n = f.getName().toLowerCase();
+                    String n = f.getName().toLowerCase(Locale.ROOT);
                     if (n.endsWith(".xp3") && startsWith(f, XP3_MAGIC)) return Engine.KIRIKIRI;
                     if (n.endsWith(".rpa") && (startsWith(f, RPA_MAGIC) || startsWith(f, ARC_MAGIC))) return Engine.RENPY;
                     if (n.endsWith(".ypf")) return Engine.YURIS;
@@ -308,7 +308,7 @@ public final class EngineDetector {
         if (files == null) return new DeepDetection(Engine.UNKNOWN, dir);
         for (File f : files) {
             if (budget[0]-- <= 0) return new DeepDetection(Engine.UNKNOWN, dir);
-            if (!f.isDirectory()) continue;
+            if (!f.isDirectory() || java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
             String n = f.getName();
             if (n.startsWith(".")) continue;
             if (n.equalsIgnoreCase("savedata") || n.equalsIgnoreCase("save")
@@ -329,7 +329,7 @@ public final class EngineDetector {
         File[] files = gameDir.listFiles();
         if (files == null) return marks;
         for (File f : files) {
-            String n = f.getName().toLowerCase();
+            String n = f.getName().toLowerCase(Locale.ROOT);
             if ("xp3filter.tjs".equals(n)) marks.add("xp3filter.tjs（KiriKiri 加密脚本）");
             if (n.endsWith(".rpa") && startsWith(f, ARC_MAGIC)) marks.add("ARC-3.0（Ren'Py 加密归档）");
             // .sgd/.yrg/.cst 本身即加密容器格式 → 标记「可能加密」（MVP 不验证，仅提示）
