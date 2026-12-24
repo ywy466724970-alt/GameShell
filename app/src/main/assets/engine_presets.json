@@ -46,6 +46,14 @@
     "startup_selection": 1,
     "env": "LC_ALL=ja_JP.UTF-8 LANG=ja_JP.UTF-8"
   },
+  "ai6win": {
+    "locale": "ja_JP.UTF-8",
+    "font_face": "IPAexGothic",
+    "dxwrapper": "wined3d",
+    "windows_version": "win7",
+    "startup_selection": 1,
+    "env": "LC_ALL=ja_JP.UTF-8 LANG=ja_JP.UTF-8"
+  },
   "unknown": {
     "locale": "ja_JP.UTF-8",
     "font_face": "IPAexGothic",
