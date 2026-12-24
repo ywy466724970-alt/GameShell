@@ -271,7 +271,7 @@ public final class EngineDetector {
         public final Engine engine;
         public final File gameRoot;
 
-        private DeepDetection(Engine engine, File gameRoot) {
+        DeepDetection(Engine engine, File gameRoot) {
             this.engine = engine;
             this.gameRoot = gameRoot;
         }
