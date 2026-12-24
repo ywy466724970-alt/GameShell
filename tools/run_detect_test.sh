@@ -49,6 +49,14 @@ echo "== EngineDetector 回归（DetectTest）=="
   "$T/DetectTest.java"
 "$JAVA" -Dfile.encoding=UTF-8 -cp "$T/classes" DetectTest
 
+echo "== Windows PE 启动器结构回归（WindowsPeValidatorTest）=="
+cp "$SRC/WindowsPeValidator.java" "$T/src/com/winlator/galgame/"
+"$JAVAC" -encoding UTF-8 -nowarn \
+  -d "$T/classes" \
+  "$T/src/com/winlator/galgame/WindowsPeValidator.java" \
+  "$T/WindowsPeValidatorTest.java"
+"$JAVA" -Dfile.encoding=UTF-8 -cp "$T/classes" WindowsPeValidatorTest
+
 echo "== GalgameLanguageDetector 回归（LanguageDetectorTest）=="
 "$JAVAC" -encoding UTF-8 -nowarn \
   -d "$T/classes" \
