@@ -85,15 +85,20 @@ public final class ImportFlow {
             throw new IllegalArgumentException("sourceFolder 不可读（可能缺少「所有文件访问」权限）: "
                     + sourceFolder.getAbsolutePath());
         }
-        // 解压"套娃"归一：复制与 findExecutable 都必须落在真游戏根，否则容器里是一层
-        // 空壳目录、报缺 exe（见 EngineDetector.resolveGameRoot）
+        // 先剥离纯包装目录，再使用与启动期相同的有界深扫。
+        // 旧版导入向导只调用 detect()（根目录 + 一层浅扫），真实游戏若位于
+        // wrapper/patch/game 等更深层目录就会显示 UNKNOWN，且原生引擎永远选不上。
         sourceFolder = EngineDetector.resolveGameRoot(sourceFolder);
-
-        EngineDetector.Engine engine = EngineDetector.detect(sourceFolder);
+        EngineDetector.DeepDetection detection = EngineDetector.detectDeepResult(sourceFolder);
+        EngineDetector.Engine engine = detection.engine;
+        if (engine != EngineDetector.Engine.UNKNOWN && detection.gameRoot != null) {
+            sourceFolder = detection.gameRoot;
+        }
         EngineDetector.Route route = engine.route;
         String[] children = sourceFolder.list();
         Log.i("GameShell: import", "source=" + sourceFolder.getAbsolutePath()
                 + " gameId=" + gameId + " engine=" + engine + " route=" + route
+                + " hitRoot=" + (detection.gameRoot == null ? "null" : detection.gameRoot.getAbsolutePath())
                 + " files=" + (children == null ? 0 : children.length));
         List<String> markers = EngineDetector.encryptionMarkers(sourceFolder);
         boolean encrypted = !markers.isEmpty();   // A5：仅检测，不破解
