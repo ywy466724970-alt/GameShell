@@ -117,6 +117,21 @@ jobs:
           print(f"Validated all {len(names)} CMake imported JNI libraries.")
           PY
 
+      - name: Run JVM regression tests and repository checks
+        run: |
+          bash tools/run_detect_test.sh
+          bash ci/check-hotspot-sync.sh
+          python3 - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          for path in ("app/src/main/assets/engine_presets.json", "app/src/main/assets/galgame_fonts.json"):
+              with open(path, encoding="utf-8") as source:
+                  json.load(source)
+          ET.parse("app/src/main/res/values/galgame_strings.xml")
+          print("JSON and XML assets are valid.")
+          PY
+          python3 scripts/check_licenses.py gradle/libs.versions.toml
+
       - name: Build debug APK
         run: |
           chmod +x gradlew
