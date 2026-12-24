@@ -53,6 +53,11 @@ public final class ArchivePathUtils {
         ensureInside(root, resolvedTarget, target);
     }
 
+    public static void validateEntryFile(File destination, File entry) throws IOException {
+        if (destination == null || entry == null) throw new IOException("Invalid archive entry target");
+        ensureInside(destination.getCanonicalFile(), entry.getCanonicalFile(), entry.getPath());
+    }
+
     public static void ensureParentInside(File destination, File entry) throws IOException {
         File root = destination.getCanonicalFile();
         File parent = entry.getParentFile();
