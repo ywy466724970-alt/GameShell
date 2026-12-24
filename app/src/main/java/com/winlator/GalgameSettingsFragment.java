@@ -411,15 +411,35 @@ public class GalgameSettingsFragment extends Fragment {
             preloaderDialog.show(R.string.preparing_installation);
             WineInstaller.extractWineFileForInstallAsync(context, uri, (wineDir) -> {
                 if (wineDir != null) {
-                    WineInstaller.findWineVersionAsync(context, wineDir, (wineInfo) -> {
+                    // Reading the Wine version executes the selected binary with --version.
+                    // Ask explicitly before running user-supplied code under this app's UID.
+                    Activity activity = getActivity();
+                    if (activity == null) {
+                        FileUtils.delete(wineDir);
                         preloaderDialog.closeOnUiThread();
-                        if (wineInfo == null) {
-                            AppUtils.showToast(context, R.string.unable_to_install_wine);
-                            return;
-                        }
-
-                        getActivity().runOnUiThread(() -> showWineInstallDialog(wineInfo));
-                    });
+                        return;
+                    }
+                    preloaderDialog.closeOnUiThread();
+                    new android.app.AlertDialog.Builder(activity)
+                            .setTitle("执行所选 Wine 文件？")
+                            .setMessage("为读取版本，GameShell 将运行所选 Wine 程序的 --version。该程序会以 GameShell 的应用权限执行。请只选择来自可信来源的 Wine 安装包。")
+                            .setNegativeButton(android.R.string.cancel, (dialog, which) ->
+                                    FileUtils.delete(wineDir))
+                            .setPositiveButton(android.R.string.ok, (dialog, which) ->
+                                    WineInstaller.findWineVersionAsync(context, wineDir, (wineInfo) -> {
+                                        if (wineInfo == null) {
+                                            FileUtils.delete(wineDir);
+                                            AppUtils.showToast(context, R.string.unable_to_install_wine);
+                                            return;
+                                        }
+                                        Activity current = getActivity();
+                                        if (current != null) {
+                                            current.runOnUiThread(() -> showWineInstallDialog(wineInfo));
+                                        } else {
+                                            FileUtils.delete(wineDir);
+                                        }
+                                    }))
+                            .show();
                 }
                 else {
                     AppUtils.showToast(context, R.string.unable_to_install_wine);
