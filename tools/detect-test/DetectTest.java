@@ -15,7 +15,7 @@ import java.nio.file.Path;
  *  - 引擎识别夹具（2026-11-05 整改 E22–E36）：全 18 引擎均有识别夹具
  *    （RENPY/KIRIKIRI/UNITY/SIGLUS 原有 + 本批 TYRANO/ONSCRIPTER/RPGMAKER2K/
  *    RPGMAKERRGSS/RPGMAKERMV/WOLFRPG/PSP/YURIS/ARTEMIS/CATSYSTEM2/ADVHD/
- *    SYSTEMNNN/BGI/CMVS），UNKNOWN 负例 E11–E13 护航兜底路径
+ *    SYSTEMNNN/BGI/CMVS/AI6WIN），UNKNOWN 负例 E11–E13 护航兜底路径
  */
 public class DetectTest {
 
@@ -228,13 +228,26 @@ public class DetectTest {
         emptyFile("cmvs_game/CMVS.exe");
         check("E36 cmvs-exe", "cmvs_game", "CMVS");
 
-        // 20) 深层命中必须返回实际游戏根，启动器不能继续把外层包装目录传给原生引擎。
+        // 20) AI6WIN：INI 文件是强指纹，.arc 资源与多个 EXE 同目录时识别为 AI6WIN。
+        emptyFile("ai6win_game/AI6Win.ini");
+        emptyFile("ai6win_game/AI6WIN.exe");
+        emptyFile("ai6win_game/AI6WIN_CH.exe");
+        emptyFile("ai6win_game/Data.arc");
+        emptyFile("ai6win_game/Effect.arc");
+        emptyFile("ai6win_game/Layer.arc");
+        emptyFile("ai6win_game/mes.arc");
+        emptyFile("ai6win_game/Voice.arc");
+        check("E37 ai6win-ini-marker", "ai6win_game", "AI6WIN");
+        emptyFile("silkys_game/Silkys.ini");
+        check("E38 silkys-ini-marker", "silkys_game", "AI6WIN");
+
+        // 21) 深层命中必须返回实际游戏根，启动器不能继续把外层包装目录传给原生引擎。
         file("deep_krkr/wrap1/wrap2/inner/data.xp3", cat(XP3, "\\npadding", 64));
         EngineDetector.DeepDetection deep = EngineDetector.detectDeepResult(root.resolve("deep_krkr").toFile());
-        checkBoolean("E37 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
+        checkBoolean("E39 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
         File expectedDeepRoot = root.resolve("deep_krkr/wrap1/wrap2/inner").toFile();
         System.out.println("  deep hit root actual=" + deep.gameRoot + " expected=" + expectedDeepRoot);
-        checkBoolean("E38 deep-detection-hit-root",
+        checkBoolean("E40 deep-detection-hit-root",
                 deep.gameRoot != null && deep.gameRoot.getCanonicalFile().equals(expectedDeepRoot.getCanonicalFile()));
 
         System.out.println("\n==== " + pass + " passed, " + fail + " failed ====");
