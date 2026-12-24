@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build-apk.yml"
       - "app/**"
       - "gradle/**"
+      - "tools/**"
+      - "ci/**"
+      - "scripts/**"
       - "*.gradle"
       - "*.properties"
   pull_request:
@@ -120,6 +123,7 @@ jobs:
       - name: Run JVM regression tests and repository checks
         run: |
           bash tools/run_detect_test.sh
+          sh ci/pre-push
           bash ci/check-hotspot-sync.sh
           python3 - <<'PY'
           import json
