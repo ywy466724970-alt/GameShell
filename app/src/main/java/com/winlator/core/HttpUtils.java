@@ -34,16 +34,19 @@ public abstract class HttpUtils {
         connection.setReadTimeout(READ_TIMEOUT_MS);
         connection.setInstanceFollowRedirects(true);
         connection.setUseCaches(false);
-        int responseCode = connection.getResponseCode();
-        if (responseCode != HttpURLConnection.HTTP_OK) {
+        try {
+            int responseCode = connection.getResponseCode();
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw new java.io.IOException("Unexpected HTTP status: " + responseCode);
+            }
+            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
+                throw new java.io.IOException("HTTPS downgrade redirect rejected");
+            }
+            return connection;
+        } catch (Exception e) {
             connection.disconnect();
-            throw new java.io.IOException("Unexpected HTTP status: " + responseCode);
+            throw e;
         }
-        if (!"https".equalsIgnoreCase(connection.getURL().getProtocol())) {
-            connection.disconnect();
-            throw new java.io.IOException("HTTPS downgrade redirect rejected");
-        }
-        return connection;
     }
 
     private static void downloadAsync(String address, Callback<String> onDownloadComplete) {
