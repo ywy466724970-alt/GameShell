@@ -55,6 +55,11 @@ public class DetectTest {
         else    { fail++; System.out.println("  FAIL  " + name + " -> got " + got + ", expect " + expect); }
     }
 
+    static void checkBoolean(String name, boolean ok) {
+        if (ok) { pass++; System.out.println("  PASS  " + name); }
+        else    { fail++; System.out.println("  FAIL  " + name); }
+    }
+
     static void checkRoot(String name, String dirRel, String expectRel) {
         File got = EngineDetector.resolveGameRoot(root.resolve(dirRel).toFile());
         File exp = root.resolve(expectRel).toFile();
@@ -226,8 +231,8 @@ public class DetectTest {
         // 20) 深层命中必须返回实际游戏根，启动器不能继续把外层包装目录传给原生引擎。
         file("deep_krkr/inner/data.xp3", cat(XP3, "\\npadding", 64));
         EngineDetector.DeepDetection deep = EngineDetector.detectDeepResult(root.resolve("deep_krkr").toFile());
-        check("E37 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
-        check("E38 deep-detection-hit-root",
+        checkBoolean("E37 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
+        checkBoolean("E38 deep-detection-hit-root",
                 deep.gameRoot != null && deep.gameRoot.getAbsolutePath().equals(
                         root.resolve("deep_krkr/inner").toFile().getAbsolutePath()));
 
