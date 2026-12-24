@@ -39,6 +39,7 @@ public final class EngineDetector {
         SYSTEMNNN(Route.A, null),    // SystemNNN 系（A 路由）
         BGI(Route.A, null),          // BGI/Ethornell 系（A 路由）
         CMVS(Route.A, null),         // CMVS 系（A 路由）
+        AI6WIN(Route.A, null),       // AI6WIN / Silky's visual novel engine
         UNITY(Route.A, null),        // Unity 独立游戏（A 路由）
         UNKNOWN(Route.A, null);
 
@@ -189,6 +190,13 @@ public final class EngineDetector {
         //     判据与 RenPyEngine.looksLikeRenPyGame 保持一致。
         File gameSubDir = findSubDir(files, "game");
         if (gameSubDir != null && hasRenPyContent(gameSubDir)) return Engine.RENPY;
+        // AI6WIN / Silky's：INI 是强指纹；.arc 单独不足以判断具体引擎。
+        for (File f : files) {
+            String n = f.getName();
+            if (f.isFile() && (n.equalsIgnoreCase("AI6Win.ini") || n.equalsIgnoreCase("Silkys.ini"))) {
+                return Engine.AI6WIN;
+            }
+        }
         // 2) 文件名/特征文件：TyranoScript / ONScripter
         for (File f : files) {
             String name = f.getName();
@@ -365,6 +373,7 @@ public final class EngineDetector {
             case SYSTEMNNN:  return "SystemNNN";
             case BGI:        return "BGI";
             case CMVS:       return "CMVS";
+            case AI6WIN:     return "AI6WIN / Silky's";
             case UNITY:      return "Unity";
             default:         return "未识别";
         }
