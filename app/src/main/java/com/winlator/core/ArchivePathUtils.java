@@ -16,7 +16,7 @@ public final class ArchivePathUtils {
         if (destination == null || entryName == null || entryName.isEmpty()) {
             throw new IOException("Invalid archive entry path");
         }
-        if (entryName.indexOf('\\\\') >= 0 || entryName.startsWith("/")
+        if (entryName.indexOf('\\') >= 0 || entryName.startsWith("/")
                 || entryName.matches("^[A-Za-z]:.*")) {
             throw new IOException("Absolute or platform-specific archive path rejected: " + entryName);
         }
