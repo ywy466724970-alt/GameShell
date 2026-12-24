@@ -70,32 +70,36 @@ public abstract class ZipUtils {
     }
 
     public static boolean extract(File source, File destination) {
-        try {
-            ZipFile zipFile = new ZipFile(source);
+        try (ZipFile zipFile = new ZipFile(source)) {
             Enumeration<ZipArchiveEntry> entries = zipFile.getEntries();
             while (entries.hasMoreElements()) {
                 ZipArchiveEntry entry = entries.nextElement();
-                File file = new File(destination, entry.getName());
+                File file = ArchivePathUtils.resolveEntry(destination, entry.getName());
 
                 if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
+                    if (!file.isDirectory() && !file.mkdirs() && !file.isDirectory()) return false;
                 }
                 else {
+                    ArchivePathUtils.ensureParentInside(destination, file);
                     if (entry.isUnixSymlink()) {
-                        FileUtils.symlink(zipFile.getUnixSymlink(entry), file.getAbsolutePath());
+                        if (file.exists() || FileUtils.isSymlink(file)) return false;
+                        String target = zipFile.getUnixSymlink(entry);
+                        ArchivePathUtils.validateSymlinkTarget(destination, file, target);
+                        FileUtils.symlink(target, file.getAbsolutePath());
+                        if (!FileUtils.isSymlink(file)) return false;
                     }
                     else {
+                        if (FileUtils.isSymlink(file)) return false;
                         try (InputStream inStream = zipFile.getInputStream(entry);
-                            BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
+                             BufferedOutputStream outStream = new BufferedOutputStream(
+                                     new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
                             if (!StreamUtils.copy(inStream, outStream)) return false;
                         }
                     }
                 }
 
-                FileUtils.chmod(file, 0771);
+                if (!FileUtils.isSymlink(file)) FileUtils.chmod(file, 0771);
             }
-
-            zipFile.close();
             return true;
         }
         catch (Exception e) {
