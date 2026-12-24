@@ -24,7 +24,9 @@ public final class GalgameIds {
     public static String gameId(String folderName, Collection<String> existingIds) {
         if (folderName == null || folderName.isEmpty()) folderName = "game";
         String base = folderName.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (base.isEmpty() || base.equals("_")) base = "game";
+        // gameId is embedded as a single path segment in private storage and Wine C: paths.
+        // A provider-controlled "." or ".." must never become a traversal component.
+        if (base.isEmpty() || base.equals("_") || base.equals(".") || base.equals("..")) base = "game";
         String id = base;
         if (!base.equals(folderName)) {
             id = base + "-" + String.format("%04x", folderName.hashCode() & 0xffff);
