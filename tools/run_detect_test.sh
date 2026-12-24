@@ -57,6 +57,15 @@ cp "$SRC/WindowsPeValidator.java" "$T/src/com/winlator/galgame/"
   "$T/WindowsPeValidatorTest.java"
 "$JAVA" -Dfile.encoding=UTF-8 -cp "$T/classes" WindowsPeValidatorTest
 
+echo "== ArchivePathUtils 安全回归（ArchivePathUtilsTest）=="
+mkdir -p "$T/src/com/winlator/core"
+cp "$R/app/src/main/java/com/winlator/core/ArchivePathUtils.java" "$T/src/com/winlator/core/"
+"$JAVAC" -encoding UTF-8 -nowarn \
+  -d "$T/classes" \
+  "$T/src/com/winlator/core/ArchivePathUtils.java" \
+  "$T/ArchivePathUtilsTest.java"
+"$JAVA" -Dfile.encoding=UTF-8 -cp "$T/classes" ArchivePathUtilsTest
+
 echo "== GalgameLanguageDetector 回归（LanguageDetectorTest）=="
 "$JAVAC" -encoding UTF-8 -nowarn \
   -d "$T/classes" \
