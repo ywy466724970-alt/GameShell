@@ -420,7 +420,7 @@ public class GalgameSettingsFragment extends Fragment {
                         return;
                     }
                     preloaderDialog.closeOnUiThread();
-                    new android.app.AlertDialog.Builder(activity)
+                    activity.runOnUiThread(() -> new android.app.AlertDialog.Builder(activity)
                             .setTitle("执行所选 Wine 文件？")
                             .setMessage("为读取版本，GameShell 将运行所选 Wine 程序的 --version。该程序会以 GameShell 的应用权限执行。请只选择来自可信来源的 Wine 安装包。")
                             .setNegativeButton(android.R.string.cancel, (dialog, which) ->
@@ -439,7 +439,7 @@ public class GalgameSettingsFragment extends Fragment {
                                             FileUtils.delete(wineDir);
                                         }
                                     }))
-                            .show();
+                            .show());
                 }
                 else {
                     AppUtils.showToast(context, R.string.unable_to_install_wine);
