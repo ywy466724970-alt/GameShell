@@ -235,7 +235,8 @@ public abstract class GeneralComponents {
     private static void downloadComponentFile(final Type type, final String filename, final Spinner spinner, final String defaultItem) {
         final Activity activity = (Activity)spinner.getContext();
         File destination = new File(getComponentDir(type, activity), filename);
-        if (destination.isFile()) destination.delete();
+        // HttpUtils downloads to a same-directory temporary file and atomically replaces
+        // the old component only after the complete HTTPS response has been verified.
         HttpUtils.download(activity, String.format(INSTALLABLE_COMPONENTS_URL, type.lowerName()+"/"+filename), destination, (success) -> {
             if (success) {
                 loadSpinner(type, spinner, parseDisplayText(type, filename), defaultItem);
