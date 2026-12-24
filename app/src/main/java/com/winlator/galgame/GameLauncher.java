@@ -118,9 +118,9 @@ public final class GameLauncher {
 
         EngineDetector.Engine declared = GameEngineRegistry.parseEngine(declaredEngine);
         EngineDetector.Engine override = resolveOverride(preferredEngine);
-        EngineDetector.Engine chosen = decide(gamePath, declared, override, context);
+        Decision decision = decide(gamePath, declared, override, context);
 
-        return launchWithDecision(context, gamePath, container, preferredEngine, chosen);
+        return launchWithDecision(context, decision.gamePath, container, preferredEngine, decision.engine);
     }
 
     /**
@@ -153,11 +153,11 @@ public final class GameLauncher {
                 ? context.getApplicationContext() : context;
 
         DECIDE_EXECUTOR.execute(() -> {
-            EngineDetector.Engine chosen;
+            Decision decision;
             try {
                 EngineDetector.Engine declared = GameEngineRegistry.parseEngine(declaredEngine);
                 EngineDetector.Engine override = resolveOverride(preferredEngine);
-                chosen = decide(gamePath, declared, override, appContext);
+                decision = decide(gamePath, declared, override, appContext);
             } catch (Throwable t) {
                 // 裁决阶段任何异常都不能让回调静默丢失（否则 UI 一直显示「启动中」）
                 Log.e(TAG, "后台裁决失败", t);
@@ -165,11 +165,11 @@ public final class GameLauncher {
                 main.post(() -> callback.onResult(Result.fail(msg)));
                 return;
             }
-            final EngineDetector.Engine result = chosen;
+            final Decision result = decision;
             main.post(() -> {
                 Result launched;
                 try {
-                    launched = launchWithDecision(context, gamePath, container, preferredEngine, result);
+                    launched = launchWithDecision(context, result.gamePath, container, preferredEngine, result.engine);
                 } catch (Throwable t) {
                     Log.e(TAG, "主线程启动失败", t);
                     launched = Result.fail("启动失败：" + t.getClass().getSimpleName());
@@ -292,28 +292,38 @@ public final class GameLauncher {
      * <p>重检测只在能「升级」时生效（原登记为 UNKNOWN/Siglus 之类，却实测命中内嵌引擎），
      * 绝不反向降级——用户可能出于兼容性考虑就是想用 wine 跑。
      */
-    private static EngineDetector.Engine decide(File gamePath, EngineDetector.Engine declared,
-                                                EngineDetector.Engine override, Context context) {
-        if (override != null) return override;
+    private static final class Decision {
+        final EngineDetector.Engine engine;
+        final File gamePath;
+
+        Decision(EngineDetector.Engine engine, File gamePath) {
+            this.engine = engine;
+            this.gamePath = gamePath;
+        }
+    }
+
+    private static Decision decide(File gamePath, EngineDetector.Engine declared,
+                                   EngineDetector.Engine override, Context context) {
+        if (override != null) return new Decision(override, gamePath);
 
         boolean declaredIsNative = isNative(declared);
-        EngineDetector.Engine detected = null;
+        EngineDetector.DeepDetection detection = null;
         if (gamePath != null && gamePath.isDirectory()) {
-            // 登记为原生引擎时只做浅扫；登记非原生（UNKNOWN/外部播放器）才允许有限下钻，
-            // 把「xp3 在子目录」的误判救回原生路线（§8 重检测升级）。
-            detected = declaredIsNative
-                    ? EngineDetector.detect(gamePath)
-                    : EngineDetector.detectDeep(gamePath);
+            // 登记为原生引擎时只做浅扫；登记非原生时有限下钻，并保留实际命中目录。
+            detection = declaredIsNative
+                    ? new EngineDetector.DeepDetection(EngineDetector.detect(gamePath), gamePath)
+                    : EngineDetector.detectDeepResult(gamePath);
         }
 
-        if (detected != null && detected != EngineDetector.Engine.UNKNOWN
-                && isNative(detected) && !declaredIsNative
-                && GameEngineRegistry.isRunnable(context, detected)) {
-            Log.i(TAG, "重检测升级：登记=" + declared + " 实测=" + detected + " dir=" + gamePath);
-            return detected;
+        if (detection != null && detection.engine != EngineDetector.Engine.UNKNOWN
+                && isNative(detection.engine) && !declaredIsNative
+                && GameEngineRegistry.isRunnable(context, detection.engine)) {
+            Log.i(TAG, "重检测升级：登记=" + declared + " 实测=" + detection.engine
+                    + " dir=" + gamePath + " hitRoot=" + detection.gameRoot);
+            return new Decision(detection.engine, detection.gameRoot);
         }
 
-        return (declared != null) ? declared : EngineDetector.Engine.UNKNOWN;
+        return new Decision((declared != null) ? declared : EngineDetector.Engine.UNKNOWN, gamePath);
     }
 
     /** 是否有为首的内置原生实现（区别于容器兜底与外部播放器）。 */
