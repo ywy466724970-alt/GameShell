@@ -135,11 +135,17 @@ public final class GalgameNativeStore {
         return com.winlator.core.FileUtils.delete(gameDir(context, gameId));
     }
 
-    private static long countBytes(File dir) {
+    private static long countBytes(File dir) throws IOException {
+        if (com.winlator.core.FileUtils.isSymlink(dir)) {
+            throw new IOException("源目录包含符号链接，拒绝跨目录收纳: " + dir);
+        }
         File[] files = dir.listFiles();
-        if (files == null) return 0;
+        if (files == null) throw new IOException("无法读取源目录: " + dir);
         long sum = 0;
         for (File f : files) {
+            if (com.winlator.core.FileUtils.isSymlink(f)) {
+                throw new IOException("源目录包含符号链接，拒绝跨目录收纳: " + f);
+            }
             if (f.isDirectory()) sum += countBytes(f);
             else sum += Math.max(0, f.length());
         }
@@ -148,9 +154,15 @@ public final class GalgameNativeStore {
 
     private static void copyDir(File src, File dst, long total, long[] state,
                                 ImportFlow.ProgressListener progress) throws IOException {
+        if (com.winlator.core.FileUtils.isSymlink(src)) {
+            throw new IOException("拒绝复制符号链接目录: " + src);
+        }
         File[] files = src.listFiles();
-        if (files == null) return;
+        if (files == null) throw new IOException("无法读取目录: " + src);
         for (File f : files) {
+            if (com.winlator.core.FileUtils.isSymlink(f)) {
+                throw new IOException("拒绝复制符号链接文件: " + f);
+            }
             File t = new File(dst, f.getName());
             if (f.isDirectory()) {
                 if (!t.exists() && !t.mkdirs()) throw new IOException("无法创建 " + t);
@@ -162,6 +174,9 @@ public final class GalgameNativeStore {
 
     private static void copyFile(File src, File dst, long total, long[] state,
                                  ImportFlow.ProgressListener progress) throws IOException {
+        if (com.winlator.core.FileUtils.isSymlink(src)) {
+            throw new IOException("拒绝复制符号链接文件: " + src);
+        }
         try (InputStream in = new FileInputStream(src);
              FileOutputStream out = new FileOutputStream(dst)) {
             byte[] buf = new byte[1 << 16];
