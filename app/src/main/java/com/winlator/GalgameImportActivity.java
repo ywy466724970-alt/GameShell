@@ -464,9 +464,11 @@ public class GalgameImportActivity extends AppCompatActivity {
                     main.post(() -> fail("收纳游戏文件失败: " + e.getMessage()));
                     return;
                 }
+                // 先登记已完成收纳的游戏；即使内置引擎启动失败并回退外部播放器，
+                // 游戏也必须留在游戏库中，不能只复制文件却没有索引入口。
+                GalgameLibraryIndex.putNative(appCtx, result.gameId, title, result.engine, stored);
                 BuiltinEngine builtin = BuiltinEngineRegistry.resolve(result.engine);
                 if (builtin != null && builtin.isAvailable(appCtx) && builtin.launch(appCtx, stored)) {
-                    GalgameLibraryIndex.putNative(appCtx, result.gameId, title, result.engine, stored);
                     main.post(() -> done(null));
                 } else {
                     // 内置引擎不可用 → 回退外部原生播放器（Tier2 免责门禁与原导入流程一致）
@@ -530,11 +532,33 @@ public class GalgameImportActivity extends AppCompatActivity {
 
         if (plan.ready()) {
             builder.setPositiveButton(R.string.galgame_action_launch, (dialog, which) -> {
-                if (plan.scanDir != null) {
-                    NativeRouteLauncher.prepareScanDir(source, plan.scanDir, result.gameId);
+                Runnable launch = () -> {
+                    if (!NativeRouteLauncher.launch(this, plan.target)) {
+                        fail("无法启动外部播放器，请确认播放器已安装并允许打开游戏文件");
+                        return;
+                    }
+                    toast("已交由外部播放器启动");
+                    done(null);
+                };
+                if (plan.scanDir == null) {
+                    launch.run();
+                    return;
                 }
-                NativeRouteLauncher.launch(this, plan.target);
-                toast("已交由外部播放器启动");
+
+                // 固定扫描目录可能需要复制数 GB 游戏文件；放到工作线程，避免主线程 ANR。
+                setBusy(true);
+                importProgressPanel.setVisibility(View.VISIBLE);
+                importProgressText.setText("正在准备外部播放器目录…");
+                executor.execute(() -> {
+                    File prepared = NativeRouteLauncher.prepareScanDir(source, plan.scanDir, result.gameId);
+                    main.post(() -> {
+                        if (prepared == null) {
+                            fail("准备外部播放器游戏目录失败：请检查存储空间和目录权限后重试");
+                            return;
+                        }
+                        launch.run();
+                    });
+                });
             });
         } else if (plan.needsDisclaimer && !plan.allowed) {
             builder.setPositiveButton(R.string.galgame_broute_enable, (dialog, which) -> {
