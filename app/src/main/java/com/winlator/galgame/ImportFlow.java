@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -115,6 +116,13 @@ public final class ImportFlow {
         }
         if (forceContainer) r.route = EngineDetector.Route.A;
 
+        // A 路由必须在创建容器前找到真实 x86/x64 PE 启动器。
+        // 只检查 .exe 后缀会把安装器、零字节文件或仅含 MZ 的占位文件当成游戏，
+        // 导致用户导入成功却得到无法启动的容器。
+        if (findExecutable(sourceFolder, engine) == null) {
+            throw new IllegalArgumentException("未找到有效的 Windows 游戏启动程序（需要有效的 32/64 位 PE .exe）；请确认选择了游戏根目录，或改用原生播放器。");
+        }
+
         // ---- A 路由：Winlator 模拟兜底 ----
         EnginePreset preset = loadPreset(context, engine);
         r.preset = preset;
@@ -185,6 +193,9 @@ public final class ImportFlow {
         new GalgameSaveManager(result.gameId).ensureSaveDir();
 
         result.gameExe = findExecutable(gameDir, result.engine);
+        if (result.gameExe == null) {
+            throw new IllegalStateException("复制后的游戏目录中没有有效的 Windows PE 启动程序，已中止导入，避免生成无法启动的游戏卡片");
+        }
 
         // P2：日/中文化注入（locale 由检测结果决定；中文时自动选 CJK 字体并回退 /system/fonts）
         if (context != null) {
@@ -540,9 +551,9 @@ public final class ImportFlow {
         for (File f : files) {
             if (!f.isFile()) continue;
             String name = f.getName();
-            if (!name.toLowerCase().endsWith(".exe")) continue;
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".exe") || !WindowsPeValidator.isValid(f)) continue;
             String stem = name.substring(0, name.length() - 4);
-            String lowerStem = stem.toLowerCase();
+            String lowerStem = stem.toLowerCase(Locale.ROOT);
             String key = normalizeName(stem);
 
             int score = 0;
@@ -555,7 +566,8 @@ public final class ImportFlow {
             for (String marker : TOOL_EXE_MARKERS) {
                 if (lowerStem.contains(marker)) { tool = true; break; }
             }
-            if (tool) score -= 100000;
+            // 安装器/卸载器/配置工具不能成为兜底启动项；没有候选时应明确失败。
+            if (tool) continue;
             if (isConsoleSubsystem(f)) score -= 2000;
             for (String suffix : LOCALE_SUFFIXES) {
                 if (lowerStem.endsWith(suffix)) { score -= 500; break; }
