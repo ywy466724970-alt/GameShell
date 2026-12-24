@@ -1,0 +1,59 @@
+.github/workflows/build-apk.yml
+name: Build GameShell APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK and NDK
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "ndk;24.0.8215888"
+
+      - name: Restore Wine runtime
+        run: |
+          git remote add upstream \
+            https://github.com/brunodev85/winlator-app
+          git fetch upstream
+
+          git restore --source=upstream/main \
+            --worktree -- \
+            app/src/main/assets/rootfs.tzst \
+            app/src/main/assets/rootfs_patches.tzst \
+            app/src/main/assets/pulseaudio.tzst \
+            app/src/main/assets/container_pattern.tzst \
+            app/src/main/assets/wincomponents
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameShell-Complete-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
