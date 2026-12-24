@@ -58,6 +58,9 @@ public class GalgameImportActivity extends AppCompatActivity {
 
     private int step = 0;
     private File source;
+    // Actual detected game root may be nested inside the SAF-selected folder.
+    // Keep source/stagedDir intact so cleanup and rotation never orphan the staging tree.
+    private File gameRoot;
     private EngineDetector.Engine detected;
     private boolean encrypted;
     private boolean busy;
@@ -148,6 +151,8 @@ public class GalgameImportActivity extends AppCompatActivity {
             String src = savedInstanceState.getString("source");
             if (src != null) {
                 source = new File(src);
+                String rootPath = savedInstanceState.getString("gameRoot");
+                gameRoot = rootPath != null ? new File(rootPath) : source;
                 // 旋转/重建后 stagedDir 字段会丢；不在这里认回来，done()/fail() 的
                 // cleanupStaging() 就删不掉暂存副本，files/import-stage 会越堆越多。
                 if (src.startsWith(SafStager.stageDir(getApplicationContext()).getAbsolutePath())) {
@@ -205,6 +210,7 @@ public class GalgameImportActivity extends AppCompatActivity {
         // 用户界面不再提供手输路径（输错/输不全是历史失败诱因），此 extra 仅 debug 构建可用。
         if (getIntent().hasExtra(EXTRA_PATH) && getIntent().getBooleanExtra(EXTRA_AUTO, false)) {
             source = new File(getIntent().getStringExtra(EXTRA_PATH));
+            gameRoot = source;
             originName = source.getName();
             main.postDelayed(this::autoStep, 800);
         }
@@ -241,6 +247,7 @@ public class GalgameImportActivity extends AppCompatActivity {
                 main.post(() -> {
                     stagedDir = staged;
                     source = staged;
+                    gameRoot = staged;
                     originName = name != null ? name : staged.getName();
                     setBusy(false);
                     enterDetect();
@@ -276,6 +283,7 @@ public class GalgameImportActivity extends AppCompatActivity {
         // 拿上一次选的文件夹去导入，界面上显示的却是新选的名字。
         cleanupStaging();
         source = null;
+        gameRoot = null;
         detected = null;
     }
 
@@ -388,24 +396,37 @@ public class GalgameImportActivity extends AppCompatActivity {
         detectedPanel.setVisibility(View.GONE);
         setBusy(true);
         next.setText("检测中…");
+        final File selectedFolder = source;
         executor.execute(() -> {
             EngineDetector.Engine engine = EngineDetector.Engine.UNKNOWN;
             boolean enc = false;
             int count = 0;
+            File detectedRoot = selectedFolder;
             try {
-                engine = EngineDetector.detect(source);
-                // 文件数按归一后的游戏根数：套娃目录下数外层只会得 1，与检测出的
-                // 引擎和真实内容对不上（2026-10-26 真机：step2 显示 1 个文件）。
-                final File gameRoot = EngineDetector.resolveGameRoot(source);
-                enc = EngineDetector.isEncrypted(gameRoot);
-                String[] children = gameRoot.list();
+                // Import UI used to call detect() which only scans the selected root plus
+                // one shallow level. Real packages often contain wrapper/subfolders deeper
+                // than that, while the launcher already supports bounded deep detection.
+                File normalizedRoot = EngineDetector.resolveGameRoot(selectedFolder);
+                EngineDetector.DeepDetection detection = EngineDetector.detectDeepResult(normalizedRoot);
+                engine = detection.engine;
+                if (engine != EngineDetector.Engine.UNKNOWN && detection.gameRoot != null) {
+                    detectedRoot = detection.gameRoot;
+                } else {
+                    // Keep the normalized root for UNKNOWN so the user can still choose a
+                    // container route or inspect the directory contents.
+                    detectedRoot = normalizedRoot;
+                }
+                enc = EngineDetector.isEncrypted(detectedRoot);
+                String[] children = detectedRoot.list();
                 count = children != null ? children.length : 0;
             } catch (Throwable ignored) {}
             final EngineDetector.Engine e = engine;
+            final File root = detectedRoot;
             final boolean en = enc;
             final int c = count;
             main.post(() -> {
                 setBusy(false);
+                gameRoot = root;
                 detected = e;
                 encrypted = en;
                 next.setText(getString(R.string.galgame_import_next));
@@ -438,7 +459,7 @@ public class GalgameImportActivity extends AppCompatActivity {
         executor.execute(() -> {
             final ImportFlow.ImportResult result;
             try {
-                result = ImportFlow.run(source, gameId, appCtx);
+                result = ImportFlow.run(gameRoot != null ? gameRoot : source, gameId, appCtx);
             } catch (Exception e) {
                 main.post(() -> fail(getString(R.string.galgame_import_failed) + ": " + e.getMessage()));
                 return;
@@ -451,7 +472,7 @@ public class GalgameImportActivity extends AppCompatActivity {
                 // 用户在库外改名/移动/误删不再损坏游戏；KR2 运行时产物也留在私有空间。
                 final File stored;
                 try {
-                    stored = com.winlator.galgame.GalgameNativeStore.store(appCtx, result.gameId, source,
+                    stored = com.winlator.galgame.GalgameNativeStore.store(appCtx, result.gameId, gameRoot != null ? gameRoot : source,
                             (done, total) -> main.post(() -> {
                                 if (total <= 0) return;
                                 importProgressPanel.setVisibility(View.VISIBLE);
@@ -481,7 +502,7 @@ public class GalgameImportActivity extends AppCompatActivity {
                 if (container == null) { fail(getString(R.string.galgame_import_failed)); return; }
                 executor.execute(() -> {
                     try {
-                        ImportFlow.stageGameFiles(container, result, source, appCtx,
+                        ImportFlow.stageGameFiles(container, result, gameRoot != null ? gameRoot : source, appCtx,
                                 (done, total) -> main.post(() -> {
                                     if (total <= 0) return;
                                     importProgressPanel.setVisibility(View.VISIBLE);
@@ -550,7 +571,7 @@ public class GalgameImportActivity extends AppCompatActivity {
                 importProgressPanel.setVisibility(View.VISIBLE);
                 importProgressText.setText("正在准备外部播放器目录…");
                 executor.execute(() -> {
-                    File prepared = NativeRouteLauncher.prepareScanDir(source, plan.scanDir, result.gameId);
+                    File prepared = NativeRouteLauncher.prepareScanDir(gameRoot != null ? gameRoot : source, plan.scanDir, result.gameId);
                     main.post(() -> {
                         if (prepared == null) {
                             fail("准备外部播放器游戏目录失败：请检查存储空间和目录权限后重试");
@@ -595,6 +616,7 @@ public class GalgameImportActivity extends AppCompatActivity {
         super.onSaveInstanceState(outState);
         outState.putInt("step", step);
         if (source != null) outState.putString("source", source.getAbsolutePath());
+        if (gameRoot != null) outState.putString("gameRoot", gameRoot.getAbsolutePath());
         outState.putString("treeUri", treeUri != null ? treeUri.toString() : null);
         outState.putString("pickedName", pickedName);
         outState.putString("name", String.valueOf(nameInput.getText()));
@@ -618,6 +640,7 @@ public class GalgameImportActivity extends AppCompatActivity {
         // 暂存副本已被删：source 必须一起作废，否则用户在确认页再按「开始导入」会拿
         // 不存在的目录继续，step0 的 fail-fast 还会误报「缺少所有文件访问权限」。
         source = null;
+        gameRoot = null;
         detected = null;
         next.setText(getString(R.string.galgame_import_start));
         toast(message);
