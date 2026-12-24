@@ -19,8 +19,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -610,6 +612,8 @@ public final class ImportFlow {
     }
 
     private static void writeOverlay(File root, ImportResult result, File gameDir) {
+        File target = new File(root, "galgame_overlay.json");
+        File temp = new File(root, "galgame_overlay.json.tmp");
         try {
             JSONObject o = new JSONObject();
             o.put("game_id", result.gameId);
@@ -668,10 +672,29 @@ public final class ImportFlow {
                 if (result.redistReport.truncated) o.put("redist_truncated", true);
             }
 
-            File f = new File(root, "galgame_overlay.json");
-            try (Writer w = new java.io.FileWriter(f)) { w.write(o.toString(2)); }
-        } catch (Exception ignored) {
-            // 覆盖文件写入失败不阻断导入
+            byte[] payload = o.toString(2).getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(payload);
+                out.getFD().sync();
+            }
+
+            try {
+                Files.move(temp.toPath(), target.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            // Read-after-write: a malformed overlay must not be reported as a successful import.
+            String written = com.winlator.core.FileUtils.readString(target);
+            JSONObject verified = new JSONObject(written);
+            if (!result.gameId.equals(verified.optString("game_id"))
+                    || !gameDir.getAbsolutePath().equals(verified.optString("game_dir"))) {
+                throw new IOException("galgame_overlay.json 校验失败");
+            }
+        } catch (Exception e) {
+            if (temp.exists()) temp.delete();
+            throw new IllegalStateException("写入游戏启动配置失败，已中止导入: " + e.getMessage(), e);
         }
     }
 
