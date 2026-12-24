@@ -49,6 +49,21 @@ jobs:
             app/src/main/assets/container_pattern.tzst \
             app/src/main/assets/wincomponents
 
+      
+      - name: Diagnose FLAC library
+        run: |
+          echo "=== GameShell tracked FLAC ==="
+          git ls-tree -r --name-only HEAD | grep -i 'libFLAC' || true
+
+          echo "=== Winlator upstream FLAC ==="
+          git ls-tree -r --name-only FETCH_HEAD | grep -i 'libFLAC' || true
+
+          echo "=== Existing native libraries ==="
+          find app/src/main/jniLibs -type f -print | sort
+
+          echo "=== FLAC references ==="
+          grep -R -n "libFLAC.so" app/src/main 2>/dev/null || true
+
       - name: Build APK
         run: |
           chmod +x gradlew
