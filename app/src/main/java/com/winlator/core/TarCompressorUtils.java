@@ -152,28 +152,36 @@ public abstract class TarCompressorUtils {
             TarArchiveEntry entry;
             while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
                 if (!tar.canReadEntryData(entry)) continue;
-                File file = new File(destination, entry.getName());
+                File file = ArchivePathUtils.resolveEntry(destination, entry.getName());
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());
                     if (file == null) continue;
+                    ArchivePathUtils.validateEntryFile(destination, file);
                 }
 
                 if (entry.isDirectory()) {
-                    if (!file.isDirectory()) file.mkdirs();
+                    if (!file.isDirectory() && !file.mkdirs() && !file.isDirectory()) return false;
                 }
                 else {
+                    ArchivePathUtils.ensureParentInside(destination, file);
                     if (entry.isSymbolicLink()) {
-                        FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
+                        if (file.exists() || FileUtils.isSymlink(file)) return false;
+                        String target = entry.getLinkName();
+                        ArchivePathUtils.validateSymlinkTarget(destination, file, target);
+                        FileUtils.symlink(target, file.getAbsolutePath());
+                        if (!FileUtils.isSymlink(file)) return false;
                     }
                     else {
-                        try (BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
+                        if (FileUtils.isSymlink(file)) return false;
+                        try (BufferedOutputStream outStream = new BufferedOutputStream(
+                                new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
                             if (!StreamUtils.copy(tar, outStream)) return false;
                         }
                     }
                 }
 
-                FileUtils.chmod(file, 0771);
+                if (!FileUtils.isSymlink(file)) FileUtils.chmod(file, 0771);
             }
             return true;
         }
