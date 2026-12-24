@@ -124,8 +124,10 @@ public final class GalgameNativeStore {
     }
 
     public static boolean isStored(Context context, String gameId) {
-        File dir = gameDir(context, gameId);
-        return dir.isDirectory() && dir.list() != null && dir.list().length > 0;
+        // The library must never prefer a partial copy over the original sourcePath.
+        // Keep this predicate aligned with store(): only a verified completion marker
+        // plus matching tree statistics means the native game is actually stored.
+        return isComplete(gameDir(context, gameId));
     }
 
     /** 递归删除收纳目录（彻底删除用；应用私有空间内，无需权限）。 */
