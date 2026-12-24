@@ -232,9 +232,10 @@ public class DetectTest {
         file("deep_krkr/wrap1/wrap2/inner/data.xp3", cat(XP3, "\\npadding", 64));
         EngineDetector.DeepDetection deep = EngineDetector.detectDeepResult(root.resolve("deep_krkr").toFile());
         checkBoolean("E37 deep-detection-engine", deep.engine == EngineDetector.Engine.KIRIKIRI);
+        File expectedDeepRoot = root.resolve("deep_krkr/wrap1/wrap2/inner").toFile();
+        System.out.println("  deep hit root actual=" + deep.gameRoot + " expected=" + expectedDeepRoot);
         checkBoolean("E38 deep-detection-hit-root",
-                deep.gameRoot != null && deep.gameRoot.getAbsolutePath().equals(
-                        root.resolve("deep_krkr/wrap1/wrap2/inner").toFile().getAbsolutePath()));
+                deep.gameRoot != null && deep.gameRoot.getCanonicalFile().equals(expectedDeepRoot.getCanonicalFile()));
 
         System.out.println("\n==== " + pass + " passed, " + fail + " failed ====");
         if (fail > 0) System.exit(1);
