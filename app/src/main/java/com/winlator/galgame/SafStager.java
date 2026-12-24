@@ -150,6 +150,9 @@ public final class SafStager {
     }
 
     private static String safeDirName(String name) {
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        // SAF providers control display names; never let "." or ".." escape the staging root.
+        if (safe.isEmpty() || ".".equals(safe) || "..".equals(safe)) return "_";
+        return safe;
     }
 }
