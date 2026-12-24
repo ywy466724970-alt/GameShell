@@ -1,8 +1,22 @@
-
 name: Build GameShell APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, "fix/**"]
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle"
+      - "*.properties"
+  pull_request:
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle"
+      - "*.properties"
 
 permissions:
   contents: read
@@ -10,7 +24,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
 
     steps:
       - name: Checkout
@@ -20,78 +34,105 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
+          cache: gradle
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
-          packages: ''
+          packages: ""
 
-      - name: Install SDK
+      - name: Install SDK and native build tools
         run: |
           sdkmanager --install \
             "platforms;android-35" \
-            "ndk;24.0.8215888"
+            "build-tools;35.0.0" \
+            "ndk;24.0.8215888" \
+            "cmake;3.22.1"
 
-      
-      
-      - name: Restore Wine assets
+      # The fork intentionally omits large runtime binaries from Git.
+      # Restore upstream files missing from this fork, but never overwrite
+      # fork-tracked JNI binaries with upstream versions.
+      - name: Restore Wine assets and missing native runtime libraries
+        shell: bash
         run: |
-          git remote add upstream \
-            https://github.com/brunodev85/winlator-app
-          git fetch upstream
+          set -euo pipefail
+          git remote add upstream https://github.com/brunodev85/winlator-app
+          git fetch --depth=1 upstream main
+          UPSTREAM_REF=FETCH_HEAD
 
-          git restore --source=FETCH_HEAD \
-            --worktree -- \
+          for asset in \
             app/src/main/assets/rootfs.tzst \
             app/src/main/assets/rootfs_patches.tzst \
             app/src/main/assets/pulseaudio.tzst \
-            app/src/main/assets/container_pattern.tzst \
-            app/src/main/assets/wincomponents \
-            app/src/main/jniLibs/arm64-v8a/libFLAC.so \
-            app/src/main/jniLibs/arm64-v8a/libfluidsynth.so \
-            app/src/main/jniLibs/arm64-v8a/libfluidsynth-assetloader.so
+            app/src/main/assets/container_pattern.tzst; do
+            git show "$UPSTREAM_REF:$asset" > "$asset"
+            test -s "$asset" || { echo "::error::Missing runtime asset: $asset"; exit 1; }
+          done
 
-          test -s app/src/main/jniLibs/arm64-v8a/libFLAC.so
-          test -s app/src/main/jniLibs/arm64-v8a/libfluidsynth.so
-          test -s app/src/main/jniLibs/arm64-v8a/libfluidsynth-assetloader.so
+          mkdir -p app/src/main/assets/wincomponents
+          git ls-tree -r --name-only "$UPSTREAM_REF" -- app/src/main/assets/wincomponents/ |
+          while IFS= read -r path; do
+            test -n "$path" || continue
+            if ! git cat-file -e "HEAD:$path" 2>/dev/null; then
+              mkdir -p "$(dirname "$path")"
+              git show "$UPSTREAM_REF:$path" > "$path"
+            fi
+          done
+          test -d app/src/main/assets/wincomponents
 
-          echo "All three audio libraries restored successfully"
+          git ls-tree -r --name-only "$UPSTREAM_REF" -- app/src/main/jniLibs/arm64-v8a/ |
+          grep -E '\\.so$' |
+          while IFS= read -r path; do
+            test -n "$path" || continue
+            # Keep every file already tracked by the GameShell fork untouched.
+            if ! git cat-file -e "HEAD:$path" 2>/dev/null; then
+              mkdir -p "$(dirname "$path")"
+              git show "$UPSTREAM_REF:$path" > "$path"
+            fi
+          done
 
+          echo "Restored missing upstream ARM64 libraries without replacing fork-owned binaries."
+          find app/src/main/jniLibs/arm64-v8a -maxdepth 1 -type f -name '*.so' -print
+          for library in app/src/main/jniLibs/arm64-v8a/*.so; do
+            test -s "$library"
+            readelf -h "$library" | grep -q "Machine:.*AArch64" || {
+              echo "::error::Unexpected ABI or invalid ELF file: $library"
+              exit 1
+            }
+          done
 
-      
-      
-      - name: Diagnose native libraries
-        run: |
-          echo "=== MIDI CMake configuration ==="
-          cat app/src/main/cpp/midihandler/CMakeLists.txt
+          # Fail early if any imported MIDI dependency is absent.
+          grep -oE 'IMPORTED_LOCATION [^)]+' app/src/main/cpp/midihandler/CMakeLists.txt |
+          awk '{print $2}' |
+          while IFS= read -r library; do
+            test -s "$library" || { echo "::error::Missing imported native library: $library"; exit 1; }
+          done
 
-          echo "=== All native library references ==="
-          grep -R -n -E 'IMPORTED_LOCATION|add_library' \
-            app/src/main/cpp
-
-          echo "=== Upstream related libraries ==="
-          git ls-tree -r --name-only FETCH_HEAD \
-            | grep -Ei 'fluidsynth|assetloader|libFLAC' || true
-
-          echo "=== Local ARM64 libraries ==="
-          find app/src/main/jniLibs/arm64-v8a \
-            -maxdepth 1 -type f -printf '%f\n' | sort
-
-
-          
-          
-
-      - name: Build APK
+      - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Upload APK
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -n 5
+          sha256sum "$APK" | tee app/build/outputs/apk/debug/SHA256SUMS.txt
+
+      - name: Upload installable ARM64 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: GameShell-Complete-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GameShell-ARM64-debug-APK
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
+          retention-days: 14
