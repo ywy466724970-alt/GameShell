@@ -36,6 +36,7 @@ jobs:
             "ndk;24.0.8215888"
 
       
+      
       - name: Restore Wine assets
         run: |
           git remote add upstream \
@@ -49,10 +50,15 @@ jobs:
             app/src/main/assets/pulseaudio.tzst \
             app/src/main/assets/container_pattern.tzst \
             app/src/main/assets/wincomponents \
-            app/src/main/jniLibs/arm64-v8a/libFLAC.so
+            app/src/main/jniLibs/arm64-v8a/libFLAC.so \
+            app/src/main/jniLibs/arm64-v8a/libfluidsynth.so \
+            app/src/main/jniLibs/arm64-v8a/libfluidsynth-assetloader.so
 
           test -s app/src/main/jniLibs/arm64-v8a/libFLAC.so
-          echo "FLAC library restored successfully"
+          test -s app/src/main/jniLibs/arm64-v8a/libfluidsynth.so
+          test -s app/src/main/jniLibs/arm64-v8a/libfluidsynth-assetloader.so
+
+          echo "All three audio libraries restored successfully"
 
 
       
