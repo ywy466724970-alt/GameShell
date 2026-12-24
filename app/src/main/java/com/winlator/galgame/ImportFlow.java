@@ -436,6 +436,7 @@ public final class ImportFlow {
         long count = 0;
         long bytes = 0;
         for (File f : files) {
+            if (com.winlator.core.FileUtils.isSymlink(f)) return new long[] {-1, -1};
             if (f.isDirectory()) {
                 long[] sub = countTree(f);
                 if (sub[0] < 0) return new long[] {-1, -1};
@@ -483,6 +484,9 @@ public final class ImportFlow {
         // TD-19：之前这里 `return`，把「读不到目录」当成「空目录=拷贝成功」。
         if (files == null) throw new IOException("无法列出目录内容（权限被收或目录已删）: " + src);
         for (File f : files) {
+            if (com.winlator.core.FileUtils.isSymlink(f)) {
+                throw new IOException("游戏目录包含符号链接，拒绝复制: " + f);
+            }
             File t = new File(dst, f.getName());
             if (f.isDirectory()) copyDirectory(f, t, total, state, progress);
             else copyFile(f, t, total, state, progress);
@@ -495,6 +499,9 @@ public final class ImportFlow {
 
     private static void copyFile(File src, File dst, long total, long[] state,
                                  ProgressListener progress) throws IOException {
+        if (com.winlator.core.FileUtils.isSymlink(src)) {
+            throw new IOException("游戏目录包含符号链接，拒绝复制: " + src);
+        }
         try (InputStream in = new FileInputStream(src);
              FileOutputStream out = new FileOutputStream(dst)) {
             byte[] buf = new byte[1 << 16];
