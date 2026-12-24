@@ -266,28 +266,43 @@ public final class EngineDetector {
      * 仅用于 {@link GameLauncher} 的升级判定，导入本身仍用 {@link #detect(File)}，
      * 以免提前改写登记值、失去升级日志与 override 语义。
      */
-    public static Engine detectDeep(File gameDir) {
-        return detectDeep(gameDir, 0, new int[]{4000});
+    /** Deep-detection result carries the actual directory that matched the engine. */
+    public static final class DeepDetection {
+        public final Engine engine;
+        public final File gameRoot;
+
+        private DeepDetection(Engine engine, File gameRoot) {
+            this.engine = engine;
+            this.gameRoot = gameRoot;
+        }
     }
 
-    private static Engine detectDeep(File dir, int depth, int[] budget) {
-        if (dir == null || !dir.isDirectory()) return Engine.UNKNOWN;
+    public static Engine detectDeep(File gameDir) {
+        return detectDeepResult(gameDir).engine;
+    }
+
+    public static DeepDetection detectDeepResult(File gameDir) {
+        return detectDeepResult(gameDir, 0, new int[]{4000});
+    }
+
+    private static DeepDetection detectDeepResult(File dir, int depth, int[] budget) {
+        if (dir == null || !dir.isDirectory()) return new DeepDetection(Engine.UNKNOWN, dir);
         Engine hit = detect(dir);
-        if (hit != Engine.UNKNOWN) return hit;
-        if (depth >= 3) return Engine.UNKNOWN;
+        if (hit != Engine.UNKNOWN) return new DeepDetection(hit, dir);
+        if (depth >= 3) return new DeepDetection(Engine.UNKNOWN, dir);
         File[] files = dir.listFiles();
-        if (files == null) return Engine.UNKNOWN;
+        if (files == null) return new DeepDetection(Engine.UNKNOWN, dir);
         for (File f : files) {
-            if (budget[0]-- <= 0) return Engine.UNKNOWN;
+            if (budget[0]-- <= 0) return new DeepDetection(Engine.UNKNOWN, dir);
             if (!f.isDirectory()) continue;
             String n = f.getName();
             if (n.startsWith(".")) continue;
             if (n.equalsIgnoreCase("savedata") || n.equalsIgnoreCase("save")
                     || n.equalsIgnoreCase("plugin")) continue;
-            Engine sub = detectDeep(f, depth + 1, budget);
-            if (sub != Engine.UNKNOWN) return sub;
+            DeepDetection sub = detectDeepResult(f, depth + 1, budget);
+            if (sub.engine != Engine.UNKNOWN) return sub;
         }
-        return Engine.UNKNOWN;
+        return new DeepDetection(Engine.UNKNOWN, dir);
     }
 
     /**
