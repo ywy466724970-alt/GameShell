@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 
 /**
  * P5 B 路由唤起（Plan Part III §III.3/§III.4 / A4）。
@@ -243,22 +244,32 @@ public final class NativeRouteLauncher {
      * @return 目标目录；未预置返回 null
      */
     public static File prepareScanDir(File gameDir, File scanDir, String gameId) {
-        if (gameDir == null || !gameDir.isDirectory() || scanDir == null) return null;
+        if (gameDir == null || !gameDir.isDirectory() || scanDir == null
+                || gameId == null || gameId.isEmpty() || ".".equals(gameId) || "..".equals(gameId)) {
+            return null;
+        }
         File dst = new File(scanDir, gameId);
         try {
+            // Never merge a new copy into a stale partial directory from an earlier failure.
+            if (dst.exists() && !com.winlator.core.FileUtils.delete(dst)) return null;
             copyDirectory(gameDir, dst);
             return dst;
         }
         catch (Exception e) {
+            com.winlator.core.FileUtils.delete(dst);
             return null;
         }
     }
 
     private static void copyDirectory(File src, File dst) throws Exception {
-        if (!dst.isDirectory() && !dst.mkdirs()) throw new Exception("无法创建 " + dst);
+        if (com.winlator.core.FileUtils.isSymlink(src)) throw new IOException("拒绝复制符号链接目录: " + src);
+        if (!dst.isDirectory() && !dst.mkdirs()) throw new IOException("无法创建 " + dst);
         File[] files = src.listFiles();
-        if (files == null) return;
+        if (files == null) throw new IOException("无法读取目录: " + src);
         for (File f : files) {
+            if (com.winlator.core.FileUtils.isSymlink(f)) {
+                throw new IOException("拒绝复制符号链接文件: " + f);
+            }
             File t = new File(dst, f.getName());
             if (f.isDirectory()) copyDirectory(f, t);
             else copyFile(f, t);
@@ -266,11 +277,13 @@ public final class NativeRouteLauncher {
     }
 
     private static void copyFile(File src, File dst) throws Exception {
+        if (!src.isFile()) throw new IOException("源文件不可读: " + src);
         try (InputStream in = new FileInputStream(src);
              FileOutputStream out = new FileOutputStream(dst)) {
             byte[] buf = new byte[1 << 16];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
+        if (dst.length() != src.length()) throw new IOException("复制长度校验失败: " + src);
     }
 }
