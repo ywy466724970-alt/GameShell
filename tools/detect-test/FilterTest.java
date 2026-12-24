@@ -42,6 +42,10 @@ public class FilterTest {
                 GalgameIds.gameId("MyGame", Arrays.asList("MyGame", "MyGame-2")).equals("MyGame-3"));
         check("id-ascii-with-dots",
                 GalgameIds.gameId("game.v1_2", null).equals("game.v1_2"));
+        check("id-dot-segment-fallback",
+                GalgameIds.gameId(".", null).equals("game"));
+        check("id-parent-segment-fallback",
+                GalgameIds.gameId("..", null).equals("game"));
 
         // ---- 标签规范化 ----
         check("tag-trim", "汉化".equals(GalgameFilter.normalizeTag("  汉化  ")));
