@@ -161,6 +161,15 @@ public final class EngineDetector {
      * @param gameDir 游戏根目录（A3 复制后的容器外/容器内路径）
      */
     public static Engine detect(File gameDir) {
+        return detectInternal(gameDir, true);
+    }
+
+    /** Detect only evidence rooted in this directory (plus engine-defined structural subfolders). */
+    private static Engine detectDirect(File gameDir) {
+        return detectInternal(gameDir, false);
+    }
+
+    private static Engine detectInternal(File gameDir, boolean includeOneLevelDescent) {
         if (gameDir == null || !gameDir.isDirectory()) return Engine.UNKNOWN;
         if (isRuntimeDirName(gameDir.getName())) return Engine.UNKNOWN;
         File[] files = gameDir.listFiles();
@@ -228,25 +237,29 @@ public final class EngineDetector {
                     && new File(f, "globalgamemanagers").isFile()) return Engine.UNITY;
         }
 
-        // 2b) 浅层下钻（仅一层）：真实发布包常把 exe/资源收在单层子目录，
-        // 导入时不做深扫会一律判 UNKNOWN，导致预设与展示名失准。
-        for (File d : files) {
-            if (!d.isDirectory() || isRuntimeDirName(d.getName())) continue;
-            File[] sub = d.listFiles();
-            if (sub == null) continue;
-            for (File f : sub) {
-                if (!f.isFile()) continue;
-                String n = f.getName().toLowerCase();
-                if (n.endsWith(".xp3") && startsWith(f, XP3_MAGIC)) return Engine.KIRIKIRI;
-                if (n.endsWith(".rpa") && (startsWith(f, RPA_MAGIC) || startsWith(f, ARC_MAGIC))) return Engine.RENPY;
-                if (n.endsWith(".ypf")) return Engine.YURIS;
-                if (n.equals("unityplayer.dll") || n.equals("vk_swiftshader.dll")) return Engine.UNITY;
-                if (n.equals("siglusengine.exe")) return Engine.SIGLUS;
-                if (n.endsWith(".exe") && n.contains("advhd")) return Engine.ADVHD;
-                if (n.equals("bgi.exe") || n.equals("bgi_tsk.exe") || n.equals("bhvc.exe")) return Engine.BGI;
-                if (n.startsWith("nnnconfig") || n.equals("systemnnn.exe")) return Engine.SYSTEMNNN;
-                if (n.equals("cmvs.exe") || n.equals("cmvs32.exe") || n.equals("cmvs64.exe")) return Engine.CMVS;
+        if (includeOneLevelDescent) {
+            // 2b) 浅层下钻（仅一层）：真实发布包常把 exe/资源收在单层子目录，
+            // 导入时不做深扫会一律判 UNKNOWN，导致预设与展示名失准。
+            for (File d : files) {
+                if (!d.isDirectory() || isRuntimeDirName(d.getName())) continue;
+                File[] sub = d.listFiles();
+                if (sub == null) continue;
+                for (File f : sub) {
+                    if (!f.isFile()) continue;
+                    String n = f.getName().toLowerCase();
+                    if (n.endsWith(".xp3") && startsWith(f, XP3_MAGIC)) return Engine.KIRIKIRI;
+                    if (n.endsWith(".rpa") && (startsWith(f, RPA_MAGIC) || startsWith(f, ARC_MAGIC))) return Engine.RENPY;
+                    if (n.endsWith(".ypf")) return Engine.YURIS;
+                    if (n.equals("unityplayer.dll") || n.equals("vk_swiftshader.dll")) return Engine.UNITY;
+                    if (n.equals("siglusengine.exe")) return Engine.SIGLUS;
+                    if (n.endsWith(".exe") && n.contains("advhd")) return Engine.ADVHD;
+                    if (n.equals("bgi.exe") || n.equals("bgi_tsk.exe") || n.equals("bhvc.exe")) return Engine.BGI;
+                    if (n.startsWith("nnnconfig") || n.equals("systemnnn.exe")) return Engine.SYSTEMNNN;
+                    if (n.equals("cmvs.exe") || n.equals("cmvs32.exe") || n.equals("cmvs64.exe")) return Engine.CMVS;
+                }
             }
+    
+    
         }
 
         // 3) A 路由可执行名（RK-11：启发式，待样本校准）
@@ -288,7 +301,7 @@ public final class EngineDetector {
 
     private static DeepDetection detectDeepResult(File dir, int depth, int[] budget) {
         if (dir == null || !dir.isDirectory()) return new DeepDetection(Engine.UNKNOWN, dir);
-        Engine hit = detect(dir);
+        Engine hit = detectDirect(dir);
         if (hit != Engine.UNKNOWN) return new DeepDetection(hit, dir);
         if (depth >= 3) return new DeepDetection(Engine.UNKNOWN, dir);
         File[] files = dir.listFiles();
